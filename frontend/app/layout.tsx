@@ -11,18 +11,18 @@ const inter = Inter({
 
 export const metadata: Metadata = {
   title: {
-    default: "PARALLAX — Thapar Astronomy Society",
-    template: "%s | PARALLAX Astronomy Society",
+    default: "Thapar Amateur Astronomy Society — TIET Patiala",
+    template: "%s | Thapar Amateur Astronomy Society",
   },
   description:
-    "The official observation, astrophysics colloquium, and event booking platform of the Thapar Astronomy Society. High-precision astronomical events.",
-  keywords: ["astronomy", "events", "stargazing", "thapar", "society", "tickets", "observations"],
-  authors: [{ name: "Thapar Astronomy Society" }],
+    "Official events registration, signups, and ticket management platform for the Thapar Amateur Astronomy Society (TAAS) at Thapar Institute of Engineering & Technology, Patiala.",
+  keywords: ["astronomy", "events", "stargazing", "thapar", "society", "tickets", "observations", "tiet", "patiala", "taas"],
+  authors: [{ name: "Thapar Amateur Astronomy Society" }],
   openGraph: {
     type: "website",
-    siteName: "PARALLAX",
-    title: "PARALLAX — Thapar Astronomy Society",
-    description: "Explore and register for society observations and academic symposiums.",
+    siteName: "Thapar Amateur Astronomy Society",
+    title: "Thapar Amateur Astronomy Society — TIET Patiala",
+    description: "Explore The Cosmos with Science and Engineering. Register for society observations and workshops.",
   },
   robots: {
     index: true,

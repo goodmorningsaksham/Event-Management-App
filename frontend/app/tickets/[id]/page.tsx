@@ -163,7 +163,7 @@ export default function TicketPassPage() {
               <div className={styles.passHeader}>
                 <div className={styles.passBrand}>
                   <Compass className={styles.brandIcon} />
-                  <span className={`font-display ${styles.brandTitle}`}>PARALLAX OBSERVATORY PASS</span>
+                  <span className={`font-display ${styles.brandTitle}`}>TAAS ADMISSION PASS</span>
                 </div>
                 <span className={`badge-tag font-mono ${isCheckedIn ? "badge-tag" : "badge-active"}`}>
                   <ShieldCheck size={12} /> {isCheckedIn ? "CHECKED IN & ADMITTED" : "HMAC-SHA256 SIGNED"}

@@ -21,21 +21,22 @@ export default function Navigation() {
 
   const navLinks = [
     { href: "/events", label: "Events", icon: Calendar },
+    { href: "/about", label: "About Us", icon: Compass },
     { href: "/dashboard", label: "My Passes", icon: Ticket },
-    { href: "/admin", label: "Observatory Admin", icon: ShieldCheck },
+    { href: "/admin", label: "Staff Portal", icon: ShieldCheck },
   ];
 
   return (
     <header className={`${styles.header} ${scrolled ? styles.headerScrolled : ""}`}>
       <div className={styles.navInner}>
         {/* Logo */}
-        <Link href="/" className={styles.logo} aria-label="Astronomy Society Home">
+        <Link href="/" className={styles.logo} aria-label="Thapar Amateur Astronomy Society Home">
           <div className={styles.logoIcon}>
             <Compass className={styles.compassIcon} />
             <span className={styles.coordinatePing} />
           </div>
           <div className={styles.logoTextGroup}>
-            <span className={`font-display ${styles.brandName}`}>PARALLAX</span>
+            <span className={`font-display ${styles.brandName}`}>TAAS</span>
             <span className={`font-mono ${styles.brandSub}`}>THAPAR ASTRONOMY</span>
           </div>
         </Link>
@@ -63,7 +64,7 @@ export default function Navigation() {
           <Link href="/login" className="btn btn-ghost btn-sm">
             Sign In
           </Link>
-          <Link href="/signup" className="btn btn-primary btn-sm">
+          <Link href="/join" className="btn btn-primary btn-sm">
             Join Society
           </Link>
           <button
@@ -105,12 +106,12 @@ export default function Navigation() {
                 Sign In
               </Link>
               <Link
-                href="/signup"
+                href="/join"
                 className="btn btn-primary btn-lg"
                 style={{ width: "100%" }}
                 onClick={() => setMobileMenuOpen(false)}
               >
-                Join with @thapar.edu
+                Join Society (@thapar.edu)
               </Link>
             </div>
           </nav>

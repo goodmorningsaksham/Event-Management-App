@@ -51,9 +51,9 @@ export default function LoginPage() {
               <div className={styles.iconCircle}>
                 <Compass size={24} />
               </div>
-              <h1 className={`font-display ${styles.title}`}>Sign In to PARALLAX</h1>
+              <h1 className={`font-display ${styles.title}`}>Sign In to TAAS</h1>
               <p className={styles.subtitle}>
-                Official identity portal for Thapar Astronomy Society members.
+                Official identity portal for Thapar Amateur Astronomy Society members.
               </p>
             </div>
 
@@ -128,8 +128,8 @@ export default function LoginPage() {
             <div className={styles.authFooter}>
               <p className="text-xs" style={{ color: "var(--text-tertiary)" }}>
                 New student or faculty member?{" "}
-                <Link href="/signup" style={{ color: "var(--accent-violet-bright)", fontWeight: 500 }}>
-                  Create an account
+                <Link href="/join" style={{ color: "var(--accent-violet-bright)", fontWeight: 500 }}>
+                  Join the society
                 </Link>
               </p>
             </div>

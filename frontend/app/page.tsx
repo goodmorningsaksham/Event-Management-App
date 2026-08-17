@@ -6,9 +6,9 @@ import Footer from "@/components/Footer";
 import styles from "./page.module.css";
 
 export const metadata: Metadata = {
-  title: "PARALLAX — Thapar Astronomy Society",
+  title: "Thapar Amateur Astronomy Society (TAAS) — TIET Patiala",
   description:
-    "The official observation, astrophysics colloquium, and event booking platform of the Thapar Astronomy Society. High-precision astronomical events.",
+    "Official event registration, member signups, and ticket management for Thapar Amateur Astronomy Society (TAAS) at Thapar Institute of Engineering and Technology, Patiala.",
 };
 
 const FEATURED_EVENTS = [
@@ -65,7 +65,7 @@ export default function HomePage() {
             <div className={styles.heroHeader}>
               <div className={styles.metaBadgeGroup}>
                 <span className="badge-tag badge-active badge-live font-mono">
-                  Observatory Status: Operational
+                  TIET Patiala • Student Chapter
                 </span>
                 <span className="badge-tag font-mono">
                   Patiala Sky SQM: 19.82 mag/arcsec²
@@ -73,20 +73,23 @@ export default function HomePage() {
               </div>
 
               <h1 className={`font-display ${styles.heroTitle}`}>
-                Observation at the edge of comprehension.
+                Explore The Cosmos with Science and Engineering
               </h1>
 
               <p className={styles.heroLead}>
-                PARALLAX coordinates deep-sky expeditions, specialized astrophotography workshops, and theoretical colloquiums for the Thapar Institute astrophysics community.
+                Thapar Amateur Astronomy Society (TAAS) is the official astronomy and space science club of Thapar Institute of Engineering and Technology (TIET), Patiala. Join our dark-sky expeditions, telescope workshops, expert lectures, and astronomical events.
               </p>
 
               <div className={styles.heroActionRow}>
                 <Link href="/events" className="btn btn-primary btn-lg">
-                  Explore Event Schedule
+                  Explore Events & Passes
                   <ArrowUpRight size={18} />
                 </Link>
-                <Link href="/login" className="btn btn-secondary btn-lg">
-                  Access Member Portal
+                <Link href="/join" className="btn btn-secondary btn-lg">
+                  Join Society
+                </Link>
+                <Link href="/about" className="btn btn-ghost btn-lg">
+                  About Our Vision
                 </Link>
               </div>
             </div>
@@ -212,8 +215,8 @@ export default function HomePage() {
                 </p>
               </div>
               <div className={styles.securityAction}>
-                <Link href="/signup" className="btn btn-secondary btn-sm">
-                  Register Account
+                <Link href="/join" className="btn btn-secondary btn-sm">
+                  Apply for Membership
                 </Link>
               </div>
             </div>

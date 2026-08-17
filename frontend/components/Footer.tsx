@@ -11,10 +11,10 @@ export default function Footer() {
           <div className={styles.brandCol}>
             <div className={styles.brandLogo}>
               <Compass className={styles.icon} />
-              <span className={`font-display ${styles.name}`}>PARALLAX</span>
+              <span className={`font-display ${styles.name}`}>TAAS</span>
             </div>
             <p className={styles.description}>
-              The premier observation & astrophysics platform for Thapar Institute. Curating dark-sky expeditions, solar observations, and academic symposiums.
+              Thapar Amateur Astronomy Society (TAAS) — Exploring the cosmos with science and engineering at Thapar Institute of Engineering and Technology, Patiala.
             </p>
             <div className={styles.coordinates}>
               <MapPin size={14} className={styles.pin} />
@@ -36,9 +36,9 @@ export default function Footer() {
           <div className={styles.linkGroup}>
             <h4 className={styles.groupHeading}>Society</h4>
             <ul className={styles.links}>
-              <li><Link href="/about">Charter & Heritage</Link></li>
-              <li><Link href="/observatory">Equipment & Optics</Link></li>
-              <li><Link href="/contact">Council Officers</Link></li>
+              <li><Link href="/about">About Us & Vision</Link></li>
+              <li><Link href="/join">Join Society</Link></li>
+              <li><Link href="/events">Observing Schedule</Link></li>
               <li><Link href="/admin">Staff & Scanner Portal</Link></li>
             </ul>
           </div>
@@ -56,7 +56,7 @@ export default function Footer() {
 
         <div className={styles.bottomBar}>
           <p className="font-mono text-xs" style={{ color: "var(--text-tertiary)" }}>
-            © {new Date().getFullYear()} Thapar Astronomy Society. All rights reserved.
+            © {new Date().getFullYear()} Thapar Amateur Astronomy Society (TAAS), TIET Patiala. All rights reserved.
           </p>
           <div className={styles.legalLinks}>
             <Link href="/privacy" className={styles.legalLink}>Security & RLS Model</Link>

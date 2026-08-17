@@ -2,14 +2,14 @@ import { test, expect } from "@playwright/test";
 
 const BASE_URL = "http://localhost:3000";
 
-test.describe("PARALLAX Astronomy Society — End-to-End User Journey", () => {
+test.describe("Thapar Amateur Astronomy Society (TAAS) — End-to-End User Journey", () => {
   test("1. Homepage, Hero, Metrics, and Navigation", async ({ page }) => {
     await page.goto(`${BASE_URL}/`);
-    await expect(page).toHaveTitle(/PARALLAX/i);
+    await expect(page).toHaveTitle(/Thapar Amateur Astronomy Society/i);
 
     // Hero title with Fraunces display font
     const heroTitle = page.locator("h1");
-    await expect(heroTitle).toContainText("Observation at the edge of comprehension");
+    await expect(heroTitle).toContainText("Explore The Cosmos with Science and Engineering");
 
     // Metrics strip
     await expect(page.locator("text=14")).toBeVisible();
@@ -55,12 +55,12 @@ test.describe("PARALLAX Astronomy Society — End-to-End User Journey", () => {
 
     // Verifies security gate redirects unauthenticated users to /login
     await expect(page).toHaveURL(/login/);
-    await expect(page.locator("h1")).toContainText("Sign In to PARALLAX");
+    await expect(page.locator("h1")).toContainText("Sign In to TAAS");
   });
 
   test("4. Institutional Authentication & Domain Guard", async ({ page }) => {
     await page.goto(`${BASE_URL}/login`);
-    await expect(page.locator("h1")).toContainText("Sign In to PARALLAX");
+    await expect(page.locator("h1")).toContainText("Sign In to TAAS");
 
     const emailInput = page.locator("input#email");
     
@@ -146,6 +146,6 @@ test.describe("PARALLAX Astronomy Society — End-to-End User Journey", () => {
     await mobileToggle.click();
 
     // Drawer links visible
-    await expect(page.locator("text=Join with @thapar.edu")).toBeVisible();
+    await expect(page.locator("text=Join Society (@thapar.edu)")).toBeVisible();
   });
 });
