@@ -416,11 +416,12 @@ class BookingService:
                     booking["event_id"],
                 )
 
-        # Restore Redis advisory seat counter (outside transaction — non-critical)
+        # Trigger automated waitlist promotion for next eligible member
         try:
-            await redis_client.increment_seat(str(booking["event_id"]))
-        except Exception:
-            pass  # Redis failure is non-critical; reconciliation job handles it
+            from app.tasks.waitlist_tasks import promote_next_waitlisted_user
+            await promote_next_waitlisted_user(booking["event_id"])
+        except Exception as e:
+            log.warning("waitlist_promotion_trigger_failed", error=str(e), event_id=str(booking["event_id"]))
 
         log.info("Booking cancelled", booking_id=booking_id, admin=bool(admin_id))
 

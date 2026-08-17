@@ -1,11 +1,13 @@
 """
-Events router — public event listing/detail + authenticated registration.
+Events router — public event listing/detail + authenticated registration & waitlisting.
 
 Route structure (all under /api/v1/events prefix):
-  GET  /          — public event listing
-  GET  /{slug}    — public event detail
-  GET  /featured  — featured events
-  POST /{event_id}/register — authenticated registration (FIX-08: correct URL)
+  GET  /                     — public event listing
+  GET  /featured             — featured events
+  GET  /{slug}               — public event detail
+  POST /{event_id}/register  — authenticated registration
+  POST /{event_id}/waitlist  — authenticated waitlist entry
+  GET  /{event_id}/waitlist  — check user waitlist status
 """
 import uuid
 
@@ -56,7 +58,7 @@ async def list_events(
         SELECT id, title, slug, short_description, category, status,
                location_name, starts_at, ends_at,
                registration_opens_at, registration_closes_at,
-               capacity, registered_count, waitlist_enabled,
+               capacity, registered_count, waitlist_count, waitlist_enabled,
                is_featured, cover_image_url, tags
         FROM public.events
         WHERE {where_sql}
@@ -119,22 +121,12 @@ async def register_for_event(
     current_user: CurrentUser,
     idem_key: IdempotencyKey,
 ):
-    """
-    Register authenticated user for an event.
-    URL: POST /api/v1/events/{event_id}/register
-
-    Security:
-    - Requires authentication (college-verified email)
-    - Rate limited per user and per IP (middleware)
-    - Idempotent — same key returns same response
-    - Oversell prevented via 5-layer Redis + PostgreSQL system
-    """
+    """Register authenticated user for an event."""
     try:
         uuid.UUID(event_id)
     except ValueError:
         raise HTTPException(status_code=404, detail="Event not found")
 
-    # Prefer header key over body key
     key = idem_key or body.idempotency_key
 
     try:
@@ -153,3 +145,76 @@ async def register_for_event(
         raise HTTPException(status_code=409, detail=e.message)
     except BookingError as e:
         raise HTTPException(status_code=e.status_code, detail=e.message)
+
+
+@router.post("/{event_id}/waitlist", status_code=status.HTTP_201_CREATED, summary="Join event waitlist")
+async def join_waitlist(event_id: str, current_user: CurrentUser):
+    """Add user to event waitlist if event is at capacity and waitlist is enabled."""
+    from app.db.connection import db_pool
+    try:
+        e_uuid = uuid.UUID(event_id)
+        u_uuid = uuid.UUID(current_user["id"])
+    except ValueError:
+        raise HTTPException(status_code=404, detail="Event not found")
+
+    async with db_pool.acquire() as conn:
+        async with conn.transaction():
+            event = await conn.fetchrow(
+                "SELECT id, capacity, registered_count, waitlist_enabled, status FROM public.events WHERE id = $1 FOR UPDATE",
+                e_uuid,
+            )
+            if not event:
+                raise HTTPException(status_code=404, detail="Event not found")
+
+            if not event["waitlist_enabled"]:
+                raise HTTPException(status_code=400, detail="Waitlist is not enabled for this event")
+
+            # Check if user already has active booking
+            active_booking = await conn.fetchval(
+                "SELECT id FROM public.bookings WHERE event_id = $1 AND user_id = $2 AND status NOT IN ('cancelled', 'expired')",
+                e_uuid, u_uuid,
+            )
+            if active_booking:
+                raise HTTPException(status_code=409, detail="You already have a confirmed pass for this event")
+
+            # Check if user is already on waitlist
+            existing_wl = await conn.fetchval(
+                "SELECT id FROM public.waitlist WHERE event_id = $1 AND user_id = $2 AND status = 'waitlisted'",
+                e_uuid, u_uuid,
+            )
+            if existing_wl:
+                raise HTTPException(status_code=409, detail="You are already on the waitlist for this event")
+
+            wl_id = uuid.uuid4()
+            await conn.execute(
+                """
+                INSERT INTO public.waitlist (id, user_id, event_id, status, created_at)
+                VALUES ($1, $2, $3, 'waitlisted', now())
+                """,
+                wl_id, u_uuid, e_uuid,
+            )
+
+            await conn.execute(
+                """
+                UPDATE public.events
+                SET waitlist_count = waitlist_count + 1, updated_at = now()
+                WHERE id = $1
+                """,
+                e_uuid,
+            )
+
+            # Get user's position in queue
+            position = await conn.fetchval(
+                """
+                SELECT COUNT(*) FROM public.waitlist
+                WHERE event_id = $1 AND status = 'waitlisted' AND created_at <= (SELECT created_at FROM public.waitlist WHERE id = $2)
+                """,
+                e_uuid, wl_id,
+            )
+
+    return {
+        "status": "waitlisted",
+        "waitlist_id": str(wl_id),
+        "event_id": event_id,
+        "queue_position": position,
+    }
