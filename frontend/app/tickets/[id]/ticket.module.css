@@ -1,0 +1,188 @@
+.main {
+  min-height: 100vh;
+  padding-top: calc(var(--nav-height) + var(--space-6));
+  padding-bottom: var(--space-20);
+}
+
+.backLink {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+  margin-bottom: var(--space-6);
+}
+
+.backLink:hover {
+  color: var(--accent-violet-bright);
+}
+
+.ticketContainer {
+  max-width: 680px;
+  margin: 0 auto;
+}
+
+.passCard {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-medium);
+  border-radius: var(--radius-2xl);
+  box-shadow: var(--shadow-elevated);
+  padding: var(--space-8);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  position: relative;
+  overflow: hidden;
+}
+
+.passCard::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 4px;
+  background: linear-gradient(90deg, var(--accent-violet) 0%, var(--accent-violet-bright) 100%);
+}
+
+.passHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--border-subtle);
+  padding-bottom: var(--space-4);
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.passBrand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.brandIcon {
+  color: var(--accent-violet-bright);
+  width: 18px;
+  height: 18px;
+}
+
+.brandTitle {
+  font-size: var(--text-xs);
+  letter-spacing: 0.08em;
+  color: var(--text-secondary);
+}
+
+.eventHeadingBlock {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.eventTitle {
+  font-size: var(--text-2xl);
+  font-weight: 500;
+  color: var(--text-primary);
+  line-height: 1.2;
+}
+
+.passBody {
+  display: grid;
+  grid-template-columns: 1fr 1.3fr;
+  gap: var(--space-8);
+  align-items: center;
+}
+
+.qrSection {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: var(--space-3);
+  background: var(--bg-space);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-xl);
+  padding: var(--space-6);
+}
+
+.qrBox {
+  padding: var(--space-2);
+  background: #000000;
+  border-radius: var(--radius-lg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ticketNumber {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--accent-violet-bright);
+  letter-spacing: 0.05em;
+}
+
+.infoSection {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.infoRow {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.infoGrid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-4);
+}
+
+.infoLabel {
+  display: block;
+  font-size: 0.65rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-tertiary);
+}
+
+.infoVal {
+  display: block;
+  font-size: var(--text-sm);
+  font-weight: 500;
+  color: var(--text-primary);
+}
+
+.tearLine {
+  display: flex;
+  align-items: center;
+  margin: var(--space-2) -32px;
+}
+
+.tearDot {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--bg-space);
+  border: 1px solid var(--border-medium);
+}
+
+.tearDash {
+  flex-grow: 1;
+  border-top: 1px dashed var(--border-medium);
+}
+
+.passFooter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+}
+
+@media (max-width: 640px) {
+  .passBody {
+    grid-template-columns: 1fr;
+  }
+}
