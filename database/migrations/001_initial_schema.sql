@@ -8,6 +8,19 @@
 CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
 CREATE EXTENSION IF NOT EXISTS "pgcrypto";
 
+-- ── Auth Schema Fallback (for vanilla PostgreSQL / Docker compatibility) ─────
+CREATE SCHEMA IF NOT EXISTS auth;
+
+CREATE TABLE IF NOT EXISTS auth.users (
+    id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    email       TEXT UNIQUE,
+    created_at  TIMESTAMPTZ DEFAULT now()
+);
+
+CREATE OR REPLACE FUNCTION auth.uid() RETURNS UUID AS $$
+    SELECT NULL::UUID;
+$$ LANGUAGE SQL STABLE;
+
 -- ── Enums ─────────────────────────────────────────────────────────────────────
 
 CREATE TYPE user_role AS ENUM (
