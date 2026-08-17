@@ -1,100 +1,82 @@
-version: "3.9"
-
-# ─────────────────────────────────────────────────────────────────────────────
-# Local Development Stack
-# Run: docker compose up -d
-# ─────────────────────────────────────────────────────────────────────────────
+version: '3.8'
 
 services:
-
-  # ── PostgreSQL ──────────────────────────────────────────────────────────────
+  # ── PostgreSQL Database ───────────────────────────────────────────────────
   postgres:
-    image: supabase/postgres:15.6.1.143
-    container_name: astro_postgres
+    image: postgres:16-alpine
+    container_name: parallax_postgres
     restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres_password}
+      POSTGRES_DB: ${POSTGRES_DB:-astronomy_events}
     ports:
       - "5432:5432"
-    environment:
-      POSTGRES_DB: astronomy_dev
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres_dev_password
-      POSTGRES_HOST_AUTH_METHOD: md5
     volumes:
       - postgres_data:/var/lib/postgresql/data
-      - ./database/migrations:/docker-entrypoint-initdb.d
+      - ./backend/supabase/migrations:/docker-entrypoint-initdb.d:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres"]
-      interval: 5s
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres}"]
+      interval: 10s
       timeout: 5s
-      retries: 10
+      retries: 5
 
-  # ── Redis ───────────────────────────────────────────────────────────────────
+  # ── Redis Cache & Concurrency Lock Layer ───────────────────────────────────
   redis:
-    image: redis:7.4-alpine
-    container_name: astro_redis
+    image: redis:7-alpine
+    container_name: parallax_redis
     restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
     ports:
       - "6379:6379"
-    command: redis-server --maxmemory 256mb --maxmemory-policy allkeys-lru
     volumes:
       - redis_data:/data
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
-      interval: 5s
-      timeout: 3s
+      interval: 10s
+      timeout: 5s
       retries: 5
 
-  # ── FastAPI Backend ─────────────────────────────────────────────────────────
+  # ── FastAPI Backend API ────────────────────────────────────────────────────
   backend:
     build:
       context: ./backend
       dockerfile: Dockerfile
-    container_name: astro_backend
+    container_name: parallax_backend
     restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      - ENVIRONMENT=production
+      - ALLOWED_EMAIL_DOMAINS=thapar.edu
+      - DATABASE_URL=postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres_password}@postgres:5432/${POSTGRES_DB:-astronomy_events}
+      - REDIS_URL=redis://redis:6379/0
+      - QR_SECRET_KEY=${QR_SECRET_KEY:-0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef}
+      - SUPABASE_JWT_SECRET=${SUPABASE_JWT_SECRET:-your_supabase_jwt_secret_here}
     ports:
       - "8000:8000"
-    environment:
-      DATABASE_URL: postgresql://postgres:postgres_dev_password@postgres:5432/astronomy_dev
-      REDIS_URL: redis://redis:6379
-      ENVIRONMENT: development
-      DEBUG: "true"
-    env_file:
-      - ./backend/.env
-    depends_on:
-      postgres:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-    volumes:
-      - ./backend:/app
-    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
 
-  # ── ARQ Worker (background tasks) ──────────────────────────────────────────
-  worker:
+  # ── Next.js PARALLAX Frontend ──────────────────────────────────────────────
+  frontend:
     build:
-      context: ./backend
+      context: ./frontend
       dockerfile: Dockerfile
-    container_name: astro_worker
+    container_name: parallax_frontend
     restart: unless-stopped
-    environment:
-      DATABASE_URL: postgresql://postgres:postgres_dev_password@postgres:5432/astronomy_dev
-      REDIS_URL: redis://redis:6379
-      ENVIRONMENT: development
-    env_file:
-      - ./backend/.env
     depends_on:
-      postgres:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-    volumes:
-      - ./backend:/app
-    command: arq app.tasks.worker.WorkerSettings
+      - backend
+    environment:
+      - NODE_ENV=production
+      - NEXT_PUBLIC_API_URL=http://localhost:8000
+      - NEXT_PUBLIC_ALLOWED_EMAIL_DOMAINS=thapar.edu
+      - NEXT_PUBLIC_SUPABASE_URL=${NEXT_PUBLIC_SUPABASE_URL:-https://your-project.supabase.co}
+      - NEXT_PUBLIC_SUPABASE_ANON_KEY=${NEXT_PUBLIC_SUPABASE_ANON_KEY:-your_anon_key}
+    ports:
+      - "3000:3000"
 
 volumes:
   postgres_data:
   redis_data:
-
-networks:
-  default:
-    name: astro_network
