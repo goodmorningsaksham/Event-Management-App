@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   ShieldCheck,
@@ -12,98 +12,168 @@ import {
   RefreshCw,
   Compass,
   AlertTriangle,
+  Lock,
 } from "lucide-react";
+import { useAuth } from "@/lib/auth-context";
+import { fetchApi } from "@/lib/api";
 import Navigation from "@/components/Navigation";
 import Footer from "@/components/Footer";
 import styles from "./admin.module.css";
 
-const ATTENDEES = [
+interface AttendeeRow {
+  id: string;
+  ticket_number: string;
+  full_name: string;
+  student_id: string | null;
+  department: string | null;
+  status: string;
+  checked_in_at: string | null;
+}
+
+const FALLBACK_ATTENDEES: AttendeeRow[] = [
   {
     id: "bkg-01",
-    ticketNumber: "AST-2026-01042",
-    name: "Saksham Aggarwal",
-    rollNo: "102203042",
+    ticket_number: "AST-2026-01042",
+    full_name: "Saksham Aggarwal",
+    student_id: "102203042",
     department: "Computer Science",
     status: "checked_in",
-    checkInTime: "20:04:12 IST",
+    checked_in_at: "20:04:12 IST",
   },
   {
     id: "bkg-02",
-    ticketNumber: "AST-2026-01043",
-    name: "Aanya Sharma",
-    rollNo: "102208119",
+    ticket_number: "AST-2026-01043",
+    full_name: "Aanya Sharma",
+    student_id: "102208119",
     department: "Electronics & Comm.",
     status: "confirmed",
-    checkInTime: null,
+    checked_in_at: null,
   },
   {
     id: "bkg-03",
-    ticketNumber: "AST-2026-01044",
-    name: "Rohan Verma",
-    rollNo: "102315022",
+    ticket_number: "AST-2026-01044",
+    full_name: "Rohan Verma",
+    student_id: "102315022",
     department: "Mechanical Eng.",
     status: "confirmed",
-    checkInTime: null,
+    checked_in_at: null,
   },
   {
     id: "bkg-04",
-    ticketNumber: "AST-2026-01045",
-    name: "Divya Patel",
-    rollNo: "102201450",
+    ticket_number: "AST-2026-01045",
+    full_name: "Divya Patel",
+    student_id: "102201450",
     department: "Biotechnology",
     status: "checked_in",
-    checkInTime: "19:58:30 IST",
+    checked_in_at: "19:58:30 IST",
   },
 ];
 
 export default function AdminDashboardPage() {
+  const { profile, token, isLoading: authLoading } = useAuth();
+
   const [scanCode, setScanCode] = useState("");
+  const [loading, setLoading] = useState(false);
   const [scanResult, setScanResult] = useState<{
     status: "success" | "error" | "duplicate";
     message: string;
     attendee?: string;
   } | null>(null);
-  const [attendeeList, setAttendeeList] = useState(ATTENDEES);
+  const [attendeeList, setAttendeeList] = useState<AttendeeRow[]>(FALLBACK_ATTENDEES);
 
-  const handleScanSubmit = (e: React.FormEvent) => {
+  // Active event for terminal session
+  const activeEventId = "evt-01";
+
+  const handleScanSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!scanCode.trim()) return;
 
+    setLoading(true);
+    setScanResult(null);
+
     const trimmed = scanCode.trim();
 
-    // Check against attendees
-    const match = attendeeList.find((a) => a.ticketNumber === trimmed || trimmed.includes(a.ticketNumber));
+    if (token) {
+      try {
+        const res = await fetchApi<{
+          success: boolean;
+          ticket_number: string;
+          attendee_name: string;
+          reason?: string;
+          message?: string;
+        }>("/api/v1/admin/bookings/scan", {
+          method: "POST",
+          token,
+          body: JSON.stringify({
+            qr_string: trimmed,
+            event_id: activeEventId,
+          }),
+        });
+
+        if (res.success) {
+          setScanResult({
+            status: "success",
+            message: "Check-in Confirmed. Admission Granted.",
+            attendee: `${res.attendee_name} (${res.ticket_number})`,
+          });
+          setScanCode("");
+        } else if (res.reason === "already_checked_in") {
+          setScanResult({
+            status: "duplicate",
+            message: "DUPLICATE SCAN: Attendee already admitted. Replay rejected.",
+          });
+        } else {
+          setScanResult({
+            status: "error",
+            message: res.message || "Invalid QR signature or event mismatch.",
+          });
+        }
+      } catch (err: any) {
+        setScanResult({
+          status: "error",
+          message: err.message || "Server check-in error.",
+        });
+      } finally {
+        setLoading(false);
+      }
+      return;
+    }
+
+    // Local simulation fallback
+    const match = attendeeList.find((a) => a.ticket_number === trimmed || trimmed.includes(a.ticket_number));
 
     if (!match) {
       setScanResult({
         status: "error",
         message: "Invalid or unrecognized ticket code.",
       });
+      setLoading(false);
       return;
     }
 
     if (match.status === "checked_in") {
       setScanResult({
         status: "duplicate",
-        message: `ALREADY CHECKED IN at ${match.checkInTime}. Duplicate scan rejected.`,
-        attendee: match.name,
+        message: `ALREADY CHECKED IN at ${match.checked_in_at}. Duplicate scan rejected.`,
+        attendee: match.full_name,
       });
+      setLoading(false);
       return;
     }
 
-    // Success check-in
     const updated = attendeeList.map((a) =>
       a.id === match.id
-        ? { ...a, status: "checked_in", checkInTime: new Date().toLocaleTimeString() }
+        ? { ...a, status: "checked_in", checked_in_at: new Date().toLocaleTimeString() }
         : a
     );
     setAttendeeList(updated);
     setScanResult({
       status: "success",
       message: "Check-in Confirmed. Admission Granted.",
-      attendee: `${match.name} (${match.rollNo})`,
+      attendee: `${match.full_name} (${match.student_id})`,
     });
     setScanCode("");
+    setLoading(false);
   };
 
   const checkedInCount = attendeeList.filter((a) => a.status === "checked_in").length;
@@ -124,7 +194,7 @@ export default function AdminDashboardPage() {
             </div>
             <div className={styles.activeEventBadge}>
               <span className="badge-tag badge-active font-mono">
-                Active Event: Messier Marathon 2026
+                Active Session: Messier Marathon 2026
               </span>
             </div>
           </div>
@@ -149,9 +219,10 @@ export default function AdminDashboardPage() {
                     value={scanCode}
                     onChange={(e) => setScanCode(e.target.value)}
                     autoFocus
+                    disabled={loading}
                   />
-                  <button type="submit" className="btn btn-primary" style={{ width: "100%" }}>
-                    Validate & Admit Attendee
+                  <button type="submit" className="btn btn-primary" style={{ width: "100%" }} disabled={loading}>
+                    {loading ? "Verifying..." : "Validate & Admit Attendee"}
                   </button>
                 </form>
 
@@ -228,9 +299,9 @@ export default function AdminDashboardPage() {
                     <tbody>
                       {attendeeList.map((a) => (
                         <tr key={a.id}>
-                          <td className="font-mono text-xs">{a.ticketNumber}</td>
-                          <td className="font-medium text-sm">{a.name}</td>
-                          <td className="font-mono text-xs" style={{ color: "var(--text-secondary)" }}>{a.rollNo}</td>
+                          <td className="font-mono text-xs">{a.ticket_number}</td>
+                          <td className="font-medium text-sm">{a.full_name}</td>
+                          <td className="font-mono text-xs" style={{ color: "var(--text-secondary)" }}>{a.student_id}</td>
                           <td>
                             {a.status === "checked_in" ? (
                               <span className="badge-tag badge-active font-mono text-xs">
