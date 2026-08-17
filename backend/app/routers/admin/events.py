@@ -371,3 +371,42 @@ async def export_attendees_csv(event_id: str, admin: AdminUser):
         media_type="text/csv",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
+
+
+@router.post("/{event_id}/emergency-pause", summary="Emergency pause event registration")
+async def emergency_pause_event(event_id: str, admin: AdminUser):
+    """
+    Operational Circuit Breaker:
+    Instantly transitions an event to 'registration_closed' status.
+    Freezes all incoming admission registration attempts immediately without invalidating existing confirmed passes.
+    """
+    try:
+        e_uuid = uuid.UUID(event_id)
+    except ValueError:
+        raise HTTPException(status_code=404, detail="Event not found")
+
+    admin_id = uuid.UUID(admin["id"])
+
+    row = await db_pool.fetchrow(
+        """
+        UPDATE public.events
+        SET status = 'registration_closed', updated_at = now()
+        WHERE id = $1 AND status IN ('published', 'registration_open')
+        RETURNING id, title, status
+        """,
+        e_uuid,
+    )
+
+    if not row:
+        raise HTTPException(status_code=409, detail="Event is not currently accepting registrations")
+
+    await db_pool.execute(
+        """
+        INSERT INTO public.audit_log (actor_id, action, resource, resource_id, new_data)
+        VALUES ($1, 'event.emergency_paused', 'event', $2, '{"action": "emergency_circuit_breaker"}'::jsonb)
+        """,
+        admin_id, str(e_uuid),
+    )
+
+    return {"success": True, "event_id": event_id, "status": "registration_closed"}
+
