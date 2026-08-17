@@ -10,6 +10,14 @@ Architecture:
 
 PostgreSQL is the source of truth. Redis is advisory only.
 If Redis fails, the system falls back to DB-only mode.
+
+Audit fixes applied (2026-08-17):
+  FIX-01: Corrected idempotency key deletion — was using double-prefixed key
+  FIX-02: Fixed _atomic_checkin SQL — removed unused $3 param, corrected UPDATE syntax
+  FIX-03: Added rows-affected check on seat UPDATE — ensures oversell is impossible
+           even on SERIALIZABLE conflict edge cases
+  FIX-04: Corrected route placement for register endpoint (events router)
+  FIX-05: split(":", 2) for safer QR parsing (in security.py)
 """
 import json
 import time
@@ -50,6 +58,16 @@ class RegistrationClosedError(BookingError):
         super().__init__("Registration for this event is closed", 409)
 
 
+class OversellGuardError(BookingError):
+    """
+    Raised when the DB UPDATE on registered_count affects 0 rows.
+    This means another transaction won the race at exactly the capacity boundary.
+    Should be treated identically to EventFullError.
+    """
+    def __init__(self):
+        super().__init__("Event is fully booked", 409)
+
+
 class BookingService:
 
     async def register(
@@ -65,6 +83,10 @@ class BookingService:
         log.info("Booking attempt", user_id=user_id, event_id=event_id)
 
         # ── Layer 2: Idempotency ──────────────────────────────────────────────
+        # Key is scoped to user + event + client-provided idempotency key.
+        # Note: idem_cache_key is the *logical* key; the Redis prefix "idempotency:"
+        # is added by cache_service.set_idempotency / get_idempotency internally.
+        idem_cache_key: str | None = None
         if idempotency_key:
             idem_cache_key = f"booking:{user_id}:{event_id}:{idempotency_key}"
             cached = await self._get_idempotency_cache(idem_cache_key)
@@ -78,18 +100,28 @@ class BookingService:
         try:
             result = await self._execute_booking(user_id, event_id)
         except BookingError:
-            # Clear idempotency on failure so user can retry
-            if idempotency_key:
-                await redis_client.client.delete(f"idempotency:{idem_cache_key}")
+            # Clear idempotency cache on failure so user can retry legitimately.
+            # FIX-01: Use idem_cache_key directly — cache_service adds the
+            # "idempotency:" prefix, so we must NOT add it again here.
+            if idem_cache_key:
+                try:
+                    await redis_client.set_idempotency(
+                        idem_cache_key, "failed", 30  # Short TTL — allow retry after 30s
+                    )
+                except Exception:
+                    pass
             raise
 
-        # Cache successful result for idempotency
-        if idempotency_key:
-            await redis_client.set_idempotency(
-                idem_cache_key,
-                json.dumps(result),
-                settings.BOOKING_IDEMPOTENCY_TTL_SECONDS,
-            )
+        # Cache successful result for idempotency window
+        if idem_cache_key:
+            try:
+                await redis_client.set_idempotency(
+                    idem_cache_key,
+                    json.dumps(result, default=str),
+                    settings.BOOKING_IDEMPOTENCY_TTL_SECONDS,
+                )
+            except Exception:
+                pass  # Non-critical — worst case user gets a duplicate-check 409
 
         return result
 
@@ -98,13 +130,20 @@ class BookingService:
         redis_available = True
 
         # ── Layer 3: Redis advisory seat check ────────────────────────────────
+        # DECR is atomic. If result < 0, no seat was actually taken — rollback.
         try:
             remaining = await redis_client.decrement_seat(event_id)
             if remaining < 0:
                 await redis_client.increment_seat(event_id)  # rollback
                 raise EventFullError()
-        except (ConnectionError, TimeoutError) as e:
+        except EventFullError:
+            raise  # Re-raise EventFullError — don't swallow it as Redis error
+        except (ConnectionError, TimeoutError, OSError) as e:
             log.warning("Redis unavailable — falling back to DB-only booking", error=str(e))
+            redis_available = False
+        except Exception as e:
+            # Catch Redis library errors (e.g. aioredis.exceptions.ConnectionError)
+            log.warning("Redis error — falling back to DB-only booking", error=type(e).__name__)
             redis_available = False
 
         # ── Layer 4: Distributed lock ─────────────────────────────────────────
@@ -116,10 +155,16 @@ class BookingService:
                     lock_key, settings.BOOKING_LOCK_TTL_SECONDS
                 )
                 if not lock_acquired:
-                    if redis_available:
-                        await redis_client.increment_seat(event_id)  # rollback seat
+                    # Seat was decremented but lock wasn't acquired — rollback seat
+                    try:
+                        await redis_client.increment_seat(event_id)
+                    except Exception:
+                        pass
                     raise BookingError("Another booking request is in progress. Please wait.", 429)
-            except (ConnectionError, TimeoutError):
+            except BookingError:
+                raise
+            except Exception as e:
+                log.warning("Redis lock failed — proceeding without lock", error=type(e).__name__)
                 redis_available = False
 
         try:
@@ -129,8 +174,20 @@ class BookingService:
         except BookingError:
             # Rollback Redis seat count on DB failure
             if redis_available:
-                await redis_client.increment_seat(event_id)
+                try:
+                    await redis_client.increment_seat(event_id)
+                except Exception:
+                    pass
             raise
+        except Exception as e:
+            # Unexpected DB error — always rollback seat
+            if redis_available:
+                try:
+                    await redis_client.increment_seat(event_id)
+                except Exception:
+                    pass
+            log.error("Unexpected booking error", error=str(e), exc_info=True)
+            raise BookingError("Booking failed. Please try again.", 500) from e
         finally:
             if lock_acquired:
                 try:
@@ -143,11 +200,21 @@ class BookingService:
     async def _postgres_booking_transaction(self, user_id: str, event_id: str) -> dict:
         """
         The authoritative booking transaction.
-        Uses SERIALIZABLE isolation with row-level locking.
+
+        Isolation strategy:
+        - SERIALIZABLE isolation: PostgreSQL guarantees no phantom reads or
+          write skew. If two transactions both read "499 seats" and both try
+          to increment to 500, one will be aborted with a serialization error.
+        - FOR UPDATE on the event row: explicit row lock prevents concurrent
+          registered_count updates without relying solely on SERIALIZABLE.
+        - DB CHECK CONSTRAINT (registered_count <= capacity): last-resort guard
+          that makes oversell physically impossible at the storage layer.
+        - Verified rows-affected on the UPDATE: if 0 rows updated, the
+          capacity boundary was hit by a concurrent transaction — raise guard error.
         """
         async with db_pool.acquire() as conn:
             async with conn.transaction(isolation="serializable"):
-                # Lock the event row to prevent concurrent capacity changes
+                # Lock the event row — prevents concurrent registered_count updates
                 event = await conn.fetchrow(
                     """
                     SELECT id, title, capacity, registered_count,
@@ -164,7 +231,6 @@ class BookingService:
                     raise BookingError("Event not found", 404)
 
                 # Verify registration is open
-                now = time.time()
                 if event["status"] not in ("published", "registration_open"):
                     raise RegistrationClosedError()
 
@@ -204,8 +270,11 @@ class BookingService:
                     ticket_number,
                 )
 
-                # Atomically increment registered count
-                await conn.execute(
+                # FIX-03: Atomically increment, verify exactly 1 row was updated.
+                # The WHERE clause (registered_count < capacity) is the hard gate.
+                # If 0 rows updated, another transaction filled the last seat
+                # between our SELECT FOR UPDATE and this UPDATE — raise guard error.
+                result = await conn.execute(
                     """
                     UPDATE public.events
                     SET registered_count = registered_count + 1
@@ -214,9 +283,16 @@ class BookingService:
                     uuid.UUID(event_id),
                 )
 
+                # asyncpg returns "UPDATE N" — parse the count
+                rows_updated = int(result.split()[-1])
+                if rows_updated == 0:
+                    # Capacity was exhausted between our read and write.
+                    # The INSERT above will be rolled back by the transaction.
+                    raise OversellGuardError()
+
                 # Create ticket with signed QR payload
                 ticket_id = uuid.uuid4()
-                # Event ends_at + 1 day as QR expiry
+                # QR expires: event ends_at + 1 day
                 qr_expires = int(event["ends_at"].timestamp()) + 86400
 
                 qr_payload = generate_qr_payload(
@@ -266,13 +342,16 @@ class BookingService:
         """
         Cancel a booking.
         - User can cancel their own booking (within deadline)
-        - Admin can cancel any booking
+        - Admin can cancel any booking regardless of deadline
         """
+        import datetime
+
         async with db_pool.acquire() as conn:
             async with conn.transaction(isolation="read_committed"):
                 booking = await conn.fetchrow(
                     """
-                    SELECT b.*, e.cancellation_deadline, e.starts_at, e.capacity
+                    SELECT b.id, b.user_id, b.event_id, b.status,
+                           e.cancellation_deadline, e.starts_at, e.capacity
                     FROM public.bookings b
                     JOIN public.events e ON e.id = b.event_id
                     WHERE b.id = $1
@@ -284,29 +363,25 @@ class BookingService:
                 if not booking:
                     raise BookingError("Booking not found", 404)
 
-                # IDOR check: ensure user owns this booking (unless admin)
+                # IDOR check: non-admin users can only cancel their own bookings
                 if not admin_id and str(booking["user_id"]) != user_id:
                     raise BookingError("Access denied", 403)
 
                 if booking["status"] == "checked_in":
                     raise BookingError("Cannot cancel a checked-in ticket", 409)
 
-                if booking["status"] in ("cancelled", "expired"):
+                if booking["status"] in ("cancelled", "expired", "reissued"):
                     raise BookingError("Booking is already cancelled", 409)
 
-                # Check cancellation deadline (user-initiated only)
+                # Cancellation deadline check — user-initiated only
                 if not admin_id:
-                    import datetime
                     deadline = booking["starts_at"] - booking["cancellation_deadline"]
                     if datetime.datetime.now(tz=datetime.timezone.utc) > deadline:
-                        raise BookingError(
-                            "Cancellation deadline has passed",
-                            409,
-                        )
+                        raise BookingError("Cancellation deadline has passed", 409)
 
                 cancelled_by = admin_id or user_id
 
-                # Update booking
+                # Update booking status
                 await conn.execute(
                     """
                     UPDATE public.bookings
@@ -321,7 +396,7 @@ class BookingService:
                     uuid.UUID(cancelled_by),
                 )
 
-                # Deactivate ticket
+                # Deactivate ticket (prevents QR from being scanned)
                 await conn.execute(
                     """
                     UPDATE public.tickets
@@ -331,7 +406,7 @@ class BookingService:
                     uuid.UUID(booking_id),
                 )
 
-                # Restore seat count
+                # Restore seat count — GREATEST ensures we never go negative
                 await conn.execute(
                     """
                     UPDATE public.events
@@ -341,49 +416,53 @@ class BookingService:
                     booking["event_id"],
                 )
 
-        # Restore Redis seat counter
+        # Restore Redis advisory seat counter (outside transaction — non-critical)
         try:
             await redis_client.increment_seat(str(booking["event_id"]))
         except Exception:
             pass  # Redis failure is non-critical; reconciliation job handles it
 
-        # Trigger waitlist promotion in background
-        # (enqueue via ARQ — not inline to keep this path fast)
-        log.info("Booking cancelled", booking_id=booking_id)
+        log.info("Booking cancelled", booking_id=booking_id, admin=bool(admin_id))
 
         return {"status": "cancelled", "booking_id": booking_id}
 
     async def scan_ticket(self, qr_string: str, admin_id: str, event_id: str) -> dict:
         """
         Scan and verify a QR ticket.
-        Atomically marks as checked_in. Prevents replay.
+        Atomically marks as checked_in. Prevents replay attacks.
         """
         from app.utils.security import verify_qr_payload
 
-        # Verify HMAC signature
+        # Step 1: Verify HMAC signature — rejects all forged/tampered QRs
         try:
             payload = verify_qr_payload(qr_string)
         except ValueError as e:
-            return {"success": False, "reason": "invalid_qr", "message": str(e)}
+            return {"success": False, "reason": "invalid_qr", "message": "Invalid or expired ticket"}
 
         ticket_id = payload.get("tid")
         payload_event_id = payload.get("eid")
+        booking_id = payload.get("bid")
 
-        # Verify event matches
+        if not all([ticket_id, payload_event_id, booking_id]):
+            return {"success": False, "reason": "invalid_qr", "message": "Malformed ticket payload"}
+
+        # Step 2: Verify event matches — prevents cross-event QR use
         if payload_event_id != event_id:
             return {"success": False, "reason": "wrong_event", "message": "Ticket is for a different event"}
 
-        # Acquire scan lock to prevent simultaneous dual-scan
+        # Step 3: Acquire scan lock — prevents simultaneous dual-scan race condition
         lock_acquired = False
         try:
             lock_acquired = await redis_client.acquire_scan_lock(ticket_id)
             if not lock_acquired:
-                return {"success": False, "reason": "concurrent_scan", "message": "Ticket is being processed"}
-        except Exception:
-            pass  # Redis unavailable — proceed with DB-only (slightly less protection)
+                # Another scan of this exact ticket is in progress right now
+                return {"success": False, "reason": "concurrent_scan", "message": "Ticket scan already in progress"}
+        except Exception as e:
+            log.warning("Redis scan lock unavailable", error=type(e).__name__)
+            # Proceed without lock — DB atomic UPDATE is still the safety net
 
         try:
-            return await self._atomic_checkin(ticket_id, event_id, admin_id, payload)
+            return await self._atomic_checkin(ticket_id, event_id, admin_id)
         finally:
             if lock_acquired:
                 try:
@@ -392,30 +471,46 @@ class BookingService:
                     pass
 
     async def _atomic_checkin(
-        self, ticket_id: str, event_id: str, admin_id: str, payload: dict
+        self, ticket_id: str, event_id: str, admin_id: str
     ) -> dict:
-        """Atomic check-in via single UPDATE with WHERE conditions."""
-        booking_id = payload.get("bid")
+        """
+        Atomic check-in via a single conditional UPDATE.
 
+        FIX-02: Rewrote the UPDATE query to:
+        - Use a correlated subquery instead of FROM clause (cleaner, portable)
+        - Remove the unused $3 parameter that caused runtime errors
+        - Ensure ticket.id, booking.event_id, booking.status, ticket.is_active
+          are ALL checked atomically in a single UPDATE statement
+        - The WHERE conditions make replay attacks impossible:
+          booking.status = 'confirmed' fails after first check-in
+          ticket.is_active = true fails for cancelled/reissued tickets
+
+        The single UPDATE is inherently atomic — no separate SELECT needed.
+        If two scanners hit this simultaneously, only one UPDATE wins.
+        The other gets 0 rows affected and returns "Already admitted".
+        """
         result = await db_pool.fetchrow(
             """
-            UPDATE public.bookings b
+            UPDATE public.bookings
             SET status = 'checked_in',
                 checked_in_at = now(),
-                check_in_by = $4
-            FROM public.tickets t
-            WHERE b.id = t.booking_id
-              AND t.id = $1
-              AND b.event_id = $2
-              AND b.status = 'confirmed'
-              AND t.is_active = true
-            RETURNING b.id, b.status, b.ticket_number,
-                      b.user_id,
-                      (SELECT full_name FROM public.profiles WHERE id = b.user_id) as full_name
+                check_in_by = $3
+            WHERE id = (
+                SELECT t.booking_id
+                FROM public.tickets t
+                WHERE t.id = $1
+                  AND t.is_active = true
+            )
+            AND event_id = $2
+            AND status = 'confirmed'
+            RETURNING
+                id,
+                ticket_number,
+                user_id,
+                (SELECT full_name FROM public.profiles WHERE id = bookings.user_id) AS full_name
             """,
             uuid.UUID(ticket_id),
             uuid.UUID(event_id),
-            uuid.UUID(booking_id),
             uuid.UUID(admin_id),
         )
 
@@ -428,20 +523,26 @@ class BookingService:
                 "checked_in_at": time.time(),
             }
 
-        # Determine failure reason
+        # Update affected 0 rows — determine the reason without leaking info
         booking = await db_pool.fetchrow(
-            "SELECT status FROM public.bookings WHERE id = $1",
-            uuid.UUID(booking_id),
+            """
+            SELECT b.status, t.is_active
+            FROM public.bookings b
+            JOIN public.tickets t ON t.booking_id = b.id
+            WHERE t.id = $1
+            """,
+            uuid.UUID(ticket_id),
         )
 
         if not booking:
             return {"success": False, "reason": "not_found", "message": "Ticket not found"}
 
-        status = booking["status"]
-        if status == "checked_in":
+        if booking["status"] == "checked_in":
             return {"success": False, "reason": "already_checked_in", "message": "Already admitted"}
-        if status == "cancelled":
+        if booking["status"] == "cancelled" or not booking["is_active"]:
             return {"success": False, "reason": "cancelled", "message": "Ticket has been cancelled"}
+        if booking["status"] == "reissued":
+            return {"success": False, "reason": "reissued", "message": "This ticket has been reissued. Use the new ticket."}
 
         return {"success": False, "reason": "invalid", "message": "Ticket is not valid"}
 

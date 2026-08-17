@@ -140,10 +140,9 @@ CREATE TABLE public.bookings (
     checked_in_at   TIMESTAMPTZ,
     check_in_by     UUID REFERENCES public.profiles(id),
     notes           TEXT,
-    metadata        JSONB DEFAULT '{}',
-
-    -- One active booking per user per event
-    CONSTRAINT one_booking_per_user_per_event UNIQUE (user_id, event_id)
+    metadata        JSONB DEFAULT '{}'
+    -- NOTE: duplicate prevention is enforced by a PARTIAL UNIQUE INDEX below,
+    -- not a full UNIQUE constraint, so that cancelled users can re-register.
 );
 
 -- ── Tickets ──────────────────────────────────────────────────────────────────
@@ -240,6 +239,14 @@ CREATE INDEX idx_events_created_by ON public.events(created_by);
 CREATE INDEX idx_bookings_user ON public.bookings(user_id);
 CREATE INDEX idx_bookings_event_status ON public.bookings(event_id, status);
 CREATE INDEX idx_bookings_ticket_number ON public.bookings(ticket_number);
+
+-- FIX-SCHEMA-01: Partial unique index instead of full UNIQUE constraint.
+-- Prevents duplicate ACTIVE bookings while allowing re-registration after cancellation.
+-- A user who cancels can register again; this index won't block them because
+-- the cancelled row is excluded from the unique constraint scope.
+CREATE UNIQUE INDEX idx_bookings_one_active_per_user_event
+    ON public.bookings(user_id, event_id)
+    WHERE status NOT IN ('cancelled', 'expired', 'reissued');
 
 -- Tickets — QR scan path must be instant
 CREATE UNIQUE INDEX idx_tickets_qr_payload ON public.tickets(qr_payload);

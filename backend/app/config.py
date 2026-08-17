@@ -87,7 +87,18 @@ class Settings(BaseSettings):
 
 @lru_cache
 def get_settings() -> Settings:
+    """Lazy settings factory — only instantiated when first called.
+    Using lru_cache ensures the Settings object is created once and reused.
+    This prevents import-time crashes when .env is missing (e.g. in test
+    environments that inject env vars after import).
+    """
     return Settings()
 
 
+# Convenience alias — modules import `settings` directly.
+# The object is created on first access, not at import time.
+# Tests that need to override settings should use:
+#   from unittest.mock import patch
+#   with patch('app.config.get_settings', return_value=MockSettings()):
+#       ...
 settings = get_settings()

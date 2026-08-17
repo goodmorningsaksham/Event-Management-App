@@ -116,11 +116,20 @@ def verify_qr_payload(qr_string: str) -> dict:
     Never reveals WHY verification failed to the caller (prevents oracle attacks).
     """
     try:
-        parts = qr_string.split(":")
+        # FIX-05: Use maxsplit=2 to handle any colons that might appear in
+        # future payload extensions, and to prevent format-confusion attacks.
+        parts = qr_string.split(":", 2)
         if len(parts) != 3:
             raise ValueError("Invalid QR format")
 
         version_str, payload_b64, signature = parts
+
+        # Basic sanity checks before expensive crypto operations
+        if not payload_b64 or not signature:
+            raise ValueError("Missing QR components")
+        # SHA-256 hex digest is always 64 characters
+        if len(signature) != 64:
+            raise ValueError("Invalid signature length")
 
         if not version_str.startswith("v"):
             raise ValueError("Invalid QR version prefix")

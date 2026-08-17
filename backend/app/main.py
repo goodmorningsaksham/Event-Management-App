@@ -12,6 +12,7 @@ from fastapi.middleware.trustedhost import TrustedHostMiddleware
 
 from app.config import settings
 from app.db.connection import db_pool
+from app.services.cache_service import redis_client
 from app.middleware.audit import AuditMiddleware
 from app.routers import auth, profile, events, bookings, tickets, notifications, support
 from app.routers.admin import events as admin_events, bookings as admin_bookings
@@ -24,11 +25,27 @@ log = structlog.get_logger(__name__)
 async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     """Application lifespan — startup and shutdown hooks."""
     log.info("Starting up", env=settings.ENVIRONMENT)
+
+    # FIX-06: Initialize Redis before DB — Redis is used by rate limiting
+    # middleware which may be invoked on the very first request
+    try:
+        await redis_client.initialize()
+        log.info("Redis initialized")
+    except Exception as e:
+        # Redis failure is non-critical at startup — system runs in DB-only mode
+        log.warning("Redis initialization failed — running in DB-only mode", error=str(e))
+
     await db_pool.initialize()
     log.info("Database pool initialized")
+
     yield
+
     log.info("Shutting down")
     await db_pool.close()
+    try:
+        await redis_client.close()
+    except Exception:
+        pass
 
 
 def create_app() -> FastAPI:
