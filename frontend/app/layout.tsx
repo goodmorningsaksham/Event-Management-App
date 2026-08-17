@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
+import { AuthProvider } from "@/lib/auth-context";
 import "./globals.css";
 
 const inter = Inter({
@@ -10,18 +11,18 @@ const inter = Inter({
 
 export const metadata: Metadata = {
   title: {
-    default: "Astronomy Society — Events",
-    template: "%s | Astronomy Society",
+    default: "PARALLAX — Thapar Astronomy Society",
+    template: "%s | PARALLAX Astronomy Society",
   },
   description:
-    "The official event platform for the college astronomy society. Explore observations, talks, workshops, and stargazing events.",
-  keywords: ["astronomy", "events", "stargazing", "college", "society", "tickets"],
-  authors: [{ name: "Astronomy Society" }],
+    "The official observation, astrophysics colloquium, and event booking platform of the Thapar Astronomy Society. High-precision astronomical events.",
+  keywords: ["astronomy", "events", "stargazing", "thapar", "society", "tickets", "observations"],
+  authors: [{ name: "Thapar Astronomy Society" }],
   openGraph: {
     type: "website",
-    siteName: "Astronomy Society",
-    title: "Astronomy Society — Events",
-    description: "Explore and register for astronomy society events.",
+    siteName: "PARALLAX",
+    title: "PARALLAX — Thapar Astronomy Society",
+    description: "Explore and register for society observations and academic symposiums.",
   },
   robots: {
     index: true,
@@ -32,7 +33,7 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: "#0e0d0b",
+  themeColor: "#070709",
 };
 
 export default function RootLayout({
@@ -42,7 +43,9 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" className={inter.variable}>
-      <body className="grain">{children}</body>
+      <body>
+        <AuthProvider>{children}</AuthProvider>
+      </body>
     </html>
   );
 }

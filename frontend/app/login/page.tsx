@@ -2,12 +2,17 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Compass, ShieldCheck, ArrowRight, AlertCircle } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { Compass, ArrowRight, AlertCircle } from "lucide-react";
+import { useAuth } from "@/lib/auth-context";
 import Navigation from "@/components/Navigation";
 import Footer from "@/components/Footer";
 import styles from "./auth.module.css";
 
 export default function LoginPage() {
+  const router = useRouter();
+  const { signIn } = useAuth();
+
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
@@ -15,18 +20,24 @@ export default function LoginPage() {
 
   const isThaparDomain = email.trim().toLowerCase().endsWith("@thapar.edu");
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!isThaparDomain) {
       setError("Only official @thapar.edu credentials are authorized.");
       return;
     }
+
     setLoading(true);
     setError(null);
-    setTimeout(() => {
-      setLoading(false);
-      window.location.href = "/dashboard";
-    }, 1000);
+
+    const result = await signIn(email, password);
+    setLoading(false);
+
+    if (result.error) {
+      setError(result.error);
+    } else {
+      router.push("/dashboard");
+    }
   };
 
   return (

@@ -3,33 +3,50 @@
 import { useState } from "react";
 import Link from "next/link";
 import { Compass, ShieldCheck, ArrowRight, AlertCircle } from "lucide-react";
+import { useAuth } from "@/lib/auth-context";
 import Navigation from "@/components/Navigation";
 import Footer from "@/components/Footer";
 import styles from "../login/auth.module.css";
 
 export default function SignUpPage() {
+  const { signUp } = useAuth();
+
   const [fullName, setFullName] = useState("");
   const [studentId, setStudentId] = useState("");
+  const [department, setDepartment] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [success, setSuccess] = useState(false);
+  const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
   const isThaparDomain = email.trim().toLowerCase().endsWith("@thapar.edu");
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!isThaparDomain) {
       setError("Registration requires an official @thapar.edu email address.");
       return;
     }
+
     setLoading(true);
     setError(null);
-    setTimeout(() => {
-      setLoading(false);
-      setSuccess(true);
-    }, 1200);
+
+    const res = await signUp({
+      email,
+      password,
+      fullName,
+      studentId,
+      department: department || undefined,
+    });
+
+    setLoading(false);
+
+    if (res.error) {
+      setError(res.error);
+    } else {
+      setSuccessMessage(res.message || "Registration successful. Please verify your email.");
+    }
   };
 
   return (
@@ -56,12 +73,12 @@ export default function SignUpPage() {
               </div>
             )}
 
-            {success ? (
+            {successMessage ? (
               <div className={styles.successBox}>
                 <ShieldCheck size={36} style={{ color: "var(--color-success)" }} />
                 <h3 className="font-display text-lg">Verification Email Dispatched</h3>
                 <p className="text-sm" style={{ color: "var(--text-secondary)", lineHeight: 1.5 }}>
-                  We sent a confirmation link to <code>{email}</code>. Please click the link to activate your institutional profile.
+                  {successMessage}
                 </p>
                 <Link href="/login" className="btn btn-primary btn-sm" style={{ marginTop: "var(--space-4)" }}>
                   Proceed to Sign In
@@ -96,6 +113,20 @@ export default function SignUpPage() {
                     className="form-input font-mono"
                     value={studentId}
                     onChange={(e) => setStudentId(e.target.value)}
+                  />
+                </div>
+
+                <div className="form-field">
+                  <label className="form-label" htmlFor="department">
+                    Department / School (Optional)
+                  </label>
+                  <input
+                    id="department"
+                    type="text"
+                    placeholder="Computer Science & Engineering"
+                    className="form-input"
+                    value={department}
+                    onChange={(e) => setDepartment(e.target.value)}
                   />
                 </div>
 
