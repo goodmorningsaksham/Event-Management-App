@@ -31,16 +31,16 @@ class Settings(BaseSettings):
     REDIS_URL: str = Field(..., description="Redis connection string")
 
     # ── Supabase ──────────────────────────────────────────────────────────────
-    SUPABASE_URL: str = Field(..., description="Supabase project URL")
-    SUPABASE_SERVICE_ROLE_KEY: str = Field(..., description="Supabase service-role key — NEVER expose to browser")
-    SUPABASE_JWT_SECRET: str = Field(..., description="Supabase JWT secret for token verification")
+    SUPABASE_URL: str = "http://localhost:54321"
+    SUPABASE_SERVICE_ROLE_KEY: str = "local_development_service_role_key_placeholder"
+    SUPABASE_JWT_SECRET: str = "local_dev_jwt_secret_minimum_32_characters_long"
 
     # ── QR Security ───────────────────────────────────────────────────────────
-    QR_SECRET_KEY: str = Field(..., description="256-bit secret for HMAC-SHA256 QR signing — never in DB")
+    QR_SECRET_KEY: str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
     QR_SECRET_VERSION: int = 1
 
     # ── Email ─────────────────────────────────────────────────────────────────
-    RESEND_API_KEY: str = Field(..., description="Resend transactional email API key")
+    RESEND_API_KEY: str = "local_mock_resend_api_key"
     EMAIL_FROM: str = "noreply@astronomy.society"
     EMAIL_FROM_NAME: str = "Astronomy Society"
 

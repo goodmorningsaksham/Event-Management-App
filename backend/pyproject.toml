@@ -25,6 +25,7 @@ dependencies = [
     # Validation / Config
     "pydantic>=2.10.0",
     "pydantic-settings>=2.6.0",
+    "email-validator>=2.0.0",
 
     # Redis
     "redis[hiredis]>=5.2.0",

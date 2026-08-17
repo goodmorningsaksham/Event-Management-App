@@ -48,12 +48,12 @@ services:
       redis:
         condition: service_healthy
     environment:
-      - ENVIRONMENT=production
+      - ENVIRONMENT=development
       - ALLOWED_EMAIL_DOMAINS=thapar.edu
       - DATABASE_URL=postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres_password}@postgres:5432/${POSTGRES_DB:-astronomy_events}
       - REDIS_URL=redis://redis:6379/0
       - QR_SECRET_KEY=${QR_SECRET_KEY:-0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef}
-      - SUPABASE_JWT_SECRET=${SUPABASE_JWT_SECRET:-your_supabase_jwt_secret_here}
+      - SUPABASE_JWT_SECRET=${SUPABASE_JWT_SECRET:-local_dev_jwt_secret_minimum_32_characters_long}
     ports:
       - "8000:8000"
 
