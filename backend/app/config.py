@@ -18,7 +18,7 @@ class Settings(BaseSettings):
     )
 
     # ── Environment ──────────────────────────────────────────────────────────
-    ENVIRONMENT: Literal["development", "staging", "production"] = "development"
+    ENVIRONMENT: Literal["development", "staging", "production", "testing"] = "development"
     DEBUG: bool = False
     LOG_LEVEL: str = "INFO"
 
